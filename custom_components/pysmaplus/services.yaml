@@ -12,6 +12,8 @@ set_value:
         required: true
         selector:
           number:
+            mode: box
+            step: any
       # selector:
       #   object:
 
