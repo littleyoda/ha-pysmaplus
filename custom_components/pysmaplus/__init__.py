@@ -46,6 +46,14 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 
+async def closeSessionQuietly(sma: Device) -> None:
+    """Close a session during error handling without hiding the original error."""
+    try:
+        await sma.close_session()
+    except Exception:
+        _LOGGER.debug("Closing the session after a failure failed", exc_info=True)
+
+
 async def getPysmaInstance(hass: HomeAssistant, data: dict[str, Any]) -> Device:
     """Returns a pysma Instance"""
     url = None
@@ -100,7 +108,7 @@ async def getPysmaInstance(hass: HomeAssistant, data: dict[str, Any]) -> Device:
     except Exception:
         # Do not leave a half-opened session behind (e.g. a scheduled
         # ennexOS token refresh) when the login fails.
-        await sma.close_session()
+        await closeSessionQuietly(sma)
         raise
     return sma
 
@@ -127,7 +135,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # A failed login right after a reboot of HA or the device is usually
         # transient, so let Home Assistant retry instead of ending in setup_error.
         if sma is not None:
-            await sma.close_session()
+            await closeSessionQuietly(sma)
         raise ConfigEntryNotReady from exc
 
     if TYPE_CHECKING:
@@ -184,7 +192,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
-        await sma.close_session()
+        await closeSessionQuietly(sma)
         raise
 
     # Ensure we logout on shutdown
