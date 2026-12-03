@@ -27,6 +27,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from .services import setup_services
+from .backoff import LoginBackoff, LoginBackoffActive
 
 from .const import (
     CONF_GROUP,
@@ -157,12 +158,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         sw_version=sma_device_info.sw_version,
     )
 
+    # Shared by all entries which log in to the same host with the same user
+    backoff = hass.data.setdefault(f"{DOMAIN}_login_backoff", {}).setdefault(
+        (entry.data[CONF_HOST], entry.data.get(CONF_GROUP)), LoginBackoff()
+    )
+
     # Define the coordinator
     async def async_update_data():
         """Update the used SMA sensors."""
         try:
             _LOGGER.info(f"Update pysma {entry.data[CONF_HOST]}/{entry.data[CONF_ACCESS]}/{entry.data[CONF_DEVICE]}")
-            await sma.read(sensor_def, entry.data[CONF_DEVICE])
+            await backoff.run(
+                entry.entry_id,
+                lambda: sma.read(sensor_def, entry.data[CONF_DEVICE]),
+            )
+        except LoginBackoffActive as exc:
+            # Already logged when the login failed
+            raise UpdateFailed(exc) from exc
         except (
             pysma.exceptions.SmaAuthenticationException,
             pysma.exceptions.SmaReadException,
