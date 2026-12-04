@@ -66,6 +66,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+async def closeSessionQuietly(sma: Device) -> None:
+    """Close a session during error handling without hiding the original error."""
+    try:
+        await sma.close_session()
+    except Exception:
+        _LOGGER.debug("Closing the session after a failure failed", exc_info=True)
+
+
 async def getPysmaInstance(hass: HomeAssistant, data: dict[str, Any]) -> Device:
     """Returns a pysma Instance"""
     url = None
@@ -115,28 +123,39 @@ async def getPysmaInstance(hass: HomeAssistant, data: dict[str, Any]) -> Device:
                 addrs.append(ip_info["address"])
         _LOGGER.info("Binding Addr: " + ",".join(addrs))
         sma.set_options({"bindingaddr": ",".join(addrs)})
-    await sma.new_session()
+    try:
+        await sma.new_session()
+    except Exception:
+        # Do not leave a half-opened session behind (e.g. a scheduled
+        # ennexOS token refresh) when the login fails.
+        await closeSessionQuietly(sma)
+        raise
     return sma
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up sma from a config entry."""
+    sma = None
     try:
-        # Init the SMA interface (getPysmaInstance already opens a session)
+        # Init the SMA interface. getPysmaInstance already opens the session;
+        # a second new_session() here would only send another login request.
         sma = await getPysmaInstance(hass, entry.data)
-        # Start seession/Test connection
-        await sma.new_session()
         # Get updated device info
         device_list = await sma.device_list()
         sma_device_info = device_list[entry.data[CONF_DEVICE]]
         # Get all device sensors
         sensor_def = await sma.get_sensors(entry.data[CONF_DEVICE])
     except (
+        pysma.exceptions.SmaAuthenticationException,
         pysma.exceptions.SmaReadException,
         pysma.exceptions.SmaConnectionException,
         pysma.exceptions.SmaMulticastReceiveException,
         TimeoutError,
     ) as exc:
+        # A failed login right after a reboot of HA or the device is usually
+        # transient, so let Home Assistant retry instead of ending in setup_error.
+        if sma is not None:
+            await closeSessionQuietly(sma)
         raise ConfigEntryNotReady from exc
 
     if TYPE_CHECKING:
@@ -193,7 +212,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     try:
         await coordinator.async_config_entry_first_refresh()
     except ConfigEntryNotReady:
-        await sma.close_session()
+        await closeSessionQuietly(sma)
         raise
 
     # Ensure we logout on shutdown
