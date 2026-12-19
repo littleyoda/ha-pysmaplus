@@ -970,6 +970,21 @@ SENSOR_ENTITIES: dict[str, SensorEntityDescription] = {
         device_class=SensorDeviceClass.BATTERY,
         entity_registry_enabled_default=False,
     ),
+    "battery_target_soc": SensorEntityDescription(
+        key="battery_target_soc",
+        name="Battery Target SOC",
+        native_unit_of_measurement=PERCENTAGE,
+    ),
+    "battery_target_soc_mode": SensorEntityDescription(
+        key="battery_target_soc_mode",
+        name="Battery Target SOC Mode",
+    ),
+    "battery_target_soc_max_power": SensorEntityDescription(
+        key="battery_target_soc_max_power",
+        name="Battery Target SOC Max Power",
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+    ),
     "remaining_available_discharge_energy_of_the_battery": SensorEntityDescription(
         key="remaining_available_discharge_energy_of_the_battery",
         name="Remaining available discharge energy",

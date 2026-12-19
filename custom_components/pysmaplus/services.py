@@ -79,26 +79,28 @@ def setup_services(hass: HomeAssistant) -> None:
     SERVICE_SET_VALUE_SCHEMA = vol.Schema(
         {
             vol.Required("entity_id"): cv.string,
-            vol.Required("value"): cv.positive_int,
+            vol.Required("value"): vol.Coerce(float),
         }
     )
+
+    def _native_value(value: float) -> int | float:
+        """Keep whole numbers as int (enum tags, registers), allow decimals."""
+        return int(value) if float(value).is_integer() else float(value)
 
     async def set_value(service_call: ServiceCall) -> None:
         """Set Parameter Value."""
         sensor, pysmadevice, deviceid = get_sensor_from_entityid(
             hass, service_call.data["entity_id"]
         )
-        LOGGER.debug(
-            f'Setting {deviceid} / {sensor.name} to {int(service_call.data["value"])}'
-        )
-        await pysmadevice.set_parameter(
-            sensor._sensor, int(service_call.data["value"]), deviceid
-        )
+        value = _native_value(service_call.data["value"])
+        LOGGER.debug(f"Setting {deviceid} / {sensor.name} to {value}")
+        await pysmadevice.set_parameter(sensor._sensor, value, deviceid)
 
     hass.services.async_register(
         DOMAIN,
         SERVICE_SET_VALUE,
         set_value,
+        schema=SERVICE_SET_VALUE_SCHEMA,
     )
 
     async def get_value_range(service_call: ServiceCall) -> ServiceResponse:
