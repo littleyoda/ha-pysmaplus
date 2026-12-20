@@ -84,6 +84,7 @@ def load_setup_functions():
         "DataUpdateCoordinator": coordinator,
         "timedelta": timedelta,
         "DOMAIN": "pysmaplus",
+        "LoginBackoff": Mock(),
         "CONF_ACCESS": "access",
         "CONF_ENERGY_METER_BIND_TO_ALL_INTERFACES": "energy_meter_bind_to_all_interfaces",
         "CONF_DEVICE": "device",
