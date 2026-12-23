@@ -1280,9 +1280,14 @@ class SMAsensor(CoordinatorEntity, SensorEntity):
     @property
     def name(self) -> str:
         """Return the name of the sensor prefixed with the device name."""
-        if self._attr_device_info is None or not (
-            name_prefix := self._attr_device_info.get("name")
-        ):
+        info = self._attr_device_info
+        if info is None:
+            name_prefix = None
+        elif isinstance(info, dict):
+            name_prefix = info.get("name")
+        else:
+            name_prefix = info.name
+        if not name_prefix:
             name_prefix = "SMA"
 
         return f"{name_prefix} {super().name}"
