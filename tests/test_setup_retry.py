@@ -57,7 +57,7 @@ def load_setup_functions():
         node
         for node in tree.body
         if isinstance(node, ast.AsyncFunctionDef)
-        and node.name in ("getPysmaInstance", "async_setup_entry")
+        and node.name in ("closeSessionQuietly", "getPysmaInstance", "async_setup_entry")
     ]
 
     def coordinator(*args, **kwargs):
@@ -199,6 +199,41 @@ class SpeedwireEMSetupTests(unittest.IsolatedAsyncioTestCase):
             sender.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await sender
+
+
+class SetupCleanupTests(unittest.IsolatedAsyncioTestCase):
+    """A failing close_session() must not replace the error that caused it."""
+
+    async def assert_not_ready_with_cause(self, device, error):
+        setup = load_setup_functions()
+        with patch.object(pysma, "getDevice", return_value=device):
+            with self.assertRaises(ConfigEntryNotReady) as caught:
+                await setup(SimpleNamespace(data={}), speedwireem_entry())
+        self.assertIs(caught.exception.__cause__, error)
+        device.close_session.assert_awaited()
+
+    def device(self, **kwargs):
+        close_error = pysma.exceptions.SmaConnectionException("logout failed")
+        return SimpleNamespace(
+            set_options=Mock(),
+            close_session=AsyncMock(side_effect=close_error),
+            **kwargs,
+        )
+
+    async def test_device_unreachable_after_login(self):
+        error = pysma.exceptions.SmaConnectionException("unreachable")
+        await self.assert_not_ready_with_cause(
+            self.device(
+                new_session=AsyncMock(), device_list=AsyncMock(side_effect=error)
+            ),
+            error,
+        )
+
+    async def test_login_rejected(self):
+        error = pysma.exceptions.SmaAuthenticationException("rejected")
+        await self.assert_not_ready_with_cause(
+            self.device(new_session=AsyncMock(side_effect=error)), error
+        )
 
 
 if __name__ == "__main__":
